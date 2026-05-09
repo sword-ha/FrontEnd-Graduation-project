@@ -124,22 +124,6 @@ export default function AiAssistant() {
         }
       }
 
-      // 3️⃣ Final Fallback: Gemini
-      if (!aiResponse) {
-        const geminiKey = import.meta.env.VITE_GEMINI_API_KEY
-        if (geminiKey) {
-          try {
-            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=${geminiKey}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${messageText}` }] }] })
-            })
-            const geminiData = await geminiRes.json()
-            aiResponse = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || null
-          } catch (e) { }
-        }
-      }
-
       if (aiResponse) {
         await simulateTyping(aiResponse)
       } else {
