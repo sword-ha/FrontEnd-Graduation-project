@@ -130,36 +130,83 @@ export interface IDVerificationResult {
   isValid: boolean
   name: string
   message: string
+  nid?: string
+  birthDate?: string
+  governorate?: string
+  gender?: string
+  address?: string
 }
 
-export async function verifyNationalIDWithAI(file: File): Promise<IDVerificationResult> {
-  const base64   = await fileToBase64(file)
-  const mimeType = file.type || 'image/jpeg'
+const OCR_API_URL = () =>
+  ((import.meta as any).env.VITE_OCR_API_URL as string) || 'http://localhost:8000'
 
-  const prompt = `
+export async function verifyNationalIDWithAI(file: File): Promise<IDVerificationResult> {
+  const ocrUrl = OCR_API_URL()
+
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const res = await fetch(`${ocrUrl}/verify-id`, {
+      method: 'POST',
+      body: formData,
+    })
+
+    if (!res.ok) throw new Error(`OCR server responded with ${res.status}`)
+
+    const data = await res.json()
+
+    if (data.verified) {
+      // data.data = [first_name, second_name, merged_name, nid, address, birth_date, governorate, gender]
+      const [firstName, , mergedName, nid, address, birthDate, governorate, gender] = data.data as string[]
+      return {
+        isValid: true,
+        name: mergedName || firstName || 'Not readable',
+        message: 'ID verified successfully. Your Egyptian National ID has been recognized.',
+        nid,
+        birthDate,
+        governorate,
+        gender,
+        address,
+      }
+    } else {
+      return {
+        isValid: false,
+        name: 'Not readable',
+        message: data.message || 'ID could not be verified. Please upload a clear image of your Egyptian National ID.',
+      }
+    }
+  } catch (err: any) {
+    // Fallback to Gemini if OCR server is not reachable
+    if (err?.message?.includes('fetch') || err?.message?.includes('Failed to fetch') || err?.message?.includes('OCR server')) {
+      const base64   = await fileToBase64(file)
+      const mimeType = file.type || 'image/jpeg'
+
+      const prompt = `
 You are a document verification specialist.
 Analyze this ID document image and respond ONLY in JSON format (no markdown):
 
 {
-  "isValid": true or false (is this a legitimate government-issued ID card or passport?),
-  "name": "Full name visible on the ID, or 'Not readable' if unclear",
-  "message": "A friendly 1-2 sentence message. If valid: confirm it looks like a valid ID. If invalid: explain the issue (blurry, not an ID, expired, etc.)"
+  "isValid": true or false (is this a legitimate government-issued Egyptian ID card?),
+  "name": "Full Arabic name visible on the ID, or 'Not readable' if unclear",
+  "message": "A friendly 1-2 sentence message. If valid: confirm it looks like a valid ID. If invalid: explain the issue."
 }
+      `.trim()
 
-Be professional and privacy-conscious.
-  `.trim()
+      try {
+        const raw = await callGeminiWithFile(base64, mimeType, prompt)
+        const clean = raw.replace(/```json|```/g, '').trim()
+        const jsonMatch = clean.match(/\{[\s\S]*\}/)
+        return JSON.parse(jsonMatch ? jsonMatch[0] : clean)
+      } catch {
+        // ignore
+      }
+    }
 
-  const raw = await callGeminiWithFile(base64, mimeType, prompt)
-
-  try {
-    const clean = raw.replace(/```json|```/g, '').trim()
-    const jsonMatch = clean.match(/\{[\s\S]*\}/)
-    return JSON.parse(jsonMatch ? jsonMatch[0] : clean)
-  } catch {
     return {
       isValid: false,
       name: 'Not readable',
-      message: 'Could not process the document. Please upload a clear image of your National ID.'
+      message: 'Could not process the document. Please make sure the OCR service is running or upload a clear image.',
     }
   }
 }
