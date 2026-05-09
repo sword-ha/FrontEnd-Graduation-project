@@ -63,17 +63,6 @@ export default function Signup() {
           return
         }
 
-        // Strict Name Matching
-        const enteredName = `${form.firstName.trim()} ${form.lastName.trim()}`.toLowerCase().replace(/\s+/g, ' ')
-        const detectedName = (idAnalysis?.name || '').trim().toLowerCase().replace(/\s+/g, ' ')
-        
-        if (idAnalysis && idAnalysis.isValid && detectedName !== 'not readable') {
-          if (enteredName !== detectedName) {
-            setError(`Name Mismatch! Your form name must match the name on your ID: "${idAnalysis.name}"`)
-            setLoading(false)
-            return
-          }
-        }
         
         const fd = new FormData()
         fd.append('FirstName', form.firstName.trim())
